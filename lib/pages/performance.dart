@@ -4,6 +4,7 @@ import '../parsers.dart';
 import '../system.dart';
 import '../widgets.dart';
 import 'cleaner.dart';
+import 'storage.dart';
 
 const _sensorNames = {'SKIN': 'Bodi HP', 'BATTERY': 'Baterai'};
 
@@ -143,6 +144,15 @@ class _PerformancePageState extends State<PerformancePage>
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context,
                 MaterialPageRoute<void>(builder: (_) => CleanerPage(system: widget.system))),
+          ),
+        ),
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.donut_large),
+            title: const Text('Analisis penyimpanan'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.push(context,
+                MaterialPageRoute<void>(builder: (_) => StoragePage(system: widget.system))),
           ),
         ),
         _section(

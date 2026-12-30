@@ -27,6 +27,15 @@ Data yang tidak disediakan HP (misalnya beban GPU) tidak ditampilkan.
   tanggal, deteksi jenis berkas, dan pelacak folder.
 - Pemindaian besar bisa memakan hampir satu menit pada penyimpanan berisi ratusan ribu berkas.
 
+- Tampilan daftar atau kisi dengan gambar kecil.
+- **Sampah HP**: foto dan video yang dihapus galeri tetapi belum kedaluwarsa, bisa dipulihkan
+  atau dihapus permanen.
+
+### Analisis penyimpanan
+
+Di tab Performa: berkas di atas 20 MB, berkas ganda di atas 1 MB (isi dibandingkan, satu salinan
+selalu disisakan), dan ukuran media WhatsApp per folder. Cadangan chat ditandai.
+
 ### Pelacak folder
 
 Menu berkas, **Pelacak**. Di atas File Manager bawaan, tekan tombol **PATH** untuk melihat dan

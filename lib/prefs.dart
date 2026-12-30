@@ -9,16 +9,23 @@ class Prefs {
 
   final accepted = ValueNotifier(false);
   final accent = ValueNotifier(accentColors.first);
+  final grid = ValueNotifier(false);
 
   Future<void> load() async {
     final map = (await _channel.invokeMapMethod<String, dynamic>('getPrefs'))!;
     accepted.value = map['accepted'] == true;
+    grid.value = map['grid'] == true;
     if (map['accent'] case final int value) accent.value = Color(value);
   }
 
   Future<void> accept() async {
     await _channel.invokeMethod('setPrefs', {'accepted': true});
     accepted.value = true;
+  }
+
+  Future<void> setGrid(bool value) async {
+    grid.value = value;
+    await _channel.invokeMethod('setPrefs', {'grid': value});
   }
 
   Future<void> setAccent(Color color) async {

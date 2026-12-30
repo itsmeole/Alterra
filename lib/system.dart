@@ -119,6 +119,11 @@ class SystemService extends ChangeNotifier {
 
   Future<void> cancelArchive() => _channel.invokeMethod('cancelArchive');
 
+  final _thumbnails = <String, Future<Uint8List?>>{};
+
+  Future<Uint8List?> videoThumbnail(String path) => _thumbnails.putIfAbsent(
+      path, () => _channel.invokeMethod<Uint8List>('videoThumbnail', {'path': path}));
+
   Future<void> startTracker() => _channel.invokeMethod('startTracker');
 
   Future<void> startPairing() => _channel.invokeMethod('startPairing');

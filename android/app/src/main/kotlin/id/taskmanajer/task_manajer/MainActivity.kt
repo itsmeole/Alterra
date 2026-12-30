@@ -3,6 +3,10 @@ package id.taskmanajer.task_manajer
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.media.ThumbnailUtils
+import android.provider.MediaStore
+import java.io.ByteArrayOutputStream
 import android.os.Build
 import android.net.Uri
 import android.provider.Settings
@@ -93,10 +97,12 @@ class MainActivity : FlutterActivity() {
                             "setPrefs" -> {
                                 val editor = getSharedPreferences("ui", MODE_PRIVATE).edit()
                                 call.argument<Boolean>("accepted")?.let { editor.putBoolean("accepted", it) }
+                                call.argument<Boolean>("grid")?.let { editor.putBoolean("grid", it) }
                                 call.argument<Number>("accent")?.let { editor.putLong("accent", it.toLong()) }
                                 editor.apply()
                                 null
                             }
+                            "videoThumbnail" -> videoThumbnail(call.argument<String>("path")!!)
                             "startTracker" -> {
                                 runOnUiThread { startTracker() }
                                 null
@@ -131,6 +137,16 @@ class MainActivity : FlutterActivity() {
                     }
                 }
             }
+    }
+
+    private fun videoThumbnail(path: String): ByteArray? {
+        @Suppress("DEPRECATION")
+        val bitmap = ThumbnailUtils.createVideoThumbnail(path, MediaStore.Images.Thumbnails.MINI_KIND)
+            ?: return null
+        val bytes = ByteArrayOutputStream()
+        bitmap.compress(Bitmap.CompressFormat.JPEG, 70, bytes)
+        bitmap.recycle()
+        return bytes.toByteArray()
     }
 
     private fun startTracker() {

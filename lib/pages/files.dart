@@ -5,8 +5,11 @@ import 'package:flutter/services.dart';
 
 import '../file_ops.dart';
 import '../parsers.dart';
+import '../prefs.dart';
 import '../system.dart';
+import '../thumbnail.dart';
 import '../widgets.dart';
+import 'android_trash.dart';
 import 'archive.dart';
 import 'settings.dart';
 import 'viewer.dart';
@@ -721,6 +724,14 @@ class FilesPageState extends State<FilesPage> {
                   tooltip: 'Naik satu folder',
                 ),
                 Expanded(child: Text(_title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                ValueListenableBuilder(
+                  valueListenable: prefs.grid,
+                  builder: (context, grid, _) => IconButton(
+                    onPressed: () => prefs.setGrid(!grid),
+                    icon: Icon(grid ? Icons.view_list : Icons.grid_view),
+                    tooltip: grid ? 'Tampilan daftar' : 'Tampilan kisi',
+                  ),
+                ),
                 IconButton(
                   onPressed: _menu,
                   icon: const Icon(Icons.article_outlined),
@@ -749,9 +760,20 @@ class FilesPageState extends State<FilesPage> {
             child: Align(alignment: Alignment.centerLeft, child: Text(_summary!)),
           ),
         Expanded(
-          child: ListView.builder(
-            itemCount: entries.length,
-            itemBuilder: (context, index) => _tile(entries[index]),
+          child: ValueListenableBuilder(
+            valueListenable: prefs.grid,
+            builder: (context, grid, _) => grid
+                ? GridView.builder(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                        maxCrossAxisExtent: 100, mainAxisExtent: 112),
+                    itemCount: entries.length,
+                    itemBuilder: (context, index) => _cell(entries[index]),
+                  )
+                : ListView.builder(
+                    itemCount: entries.length,
+                    itemBuilder: (context, index) => _tile(entries[index]),
+                  ),
           ),
         ),
         if (_clipboard.isNotEmpty && _selected.isEmpty) _pasteBar(),
@@ -790,6 +812,15 @@ class FilesPageState extends State<FilesPage> {
       ),
       (Icons.date_range, 'Tanggal', idle ? _scanDates : null),
       (Icons.delete_outline, 'Sampah', idle ? _openTrash : null),
+      (
+        Icons.auto_delete_outlined,
+        'Sampah HP',
+        () async {
+          await Navigator.push(context,
+              MaterialPageRoute<void>(builder: (_) => AndroidTrashPage(system: widget.system)));
+          if (mounted && _browsing != null) _browse(_browsing!);
+        }
+      ),
     ];
     final chosen = await showModalBottomSheet<VoidCallback>(
       context: context,
@@ -868,19 +899,58 @@ class FilesPageState extends State<FilesPage> {
           : entry.hidden
               ? const Icon(Icons.visibility_off, size: 18)
               : null,
-      onTap: () {
-        if (_working) return;
-        if (_selected.isNotEmpty) {
-          _toggle(entry);
-        } else if (entry.isDir) {
-          if (!_loading) _browse(entry.path);
-        } else if (isArchive(entry.name)) {
-          _openArchive(entry);
-        } else {
-          _details(entry);
-        }
-      },
+      onTap: () => _tap(entry),
       onLongPress: _working ? null : () => _toggle(entry),
+    );
+  }
+
+  void _tap(FileEntry entry) {
+    if (_working) return;
+    if (_selected.isNotEmpty) {
+      _toggle(entry);
+    } else if (entry.isDir) {
+      if (!_loading) _browse(entry.path);
+    } else if (isArchive(entry.name)) {
+      _openArchive(entry);
+    } else {
+      _details(entry);
+    }
+  }
+
+  Widget _cell(FileEntry entry) {
+    final selected = _selected.contains(entry.path);
+    final colors = Theme.of(context).colorScheme;
+    return InkWell(
+      borderRadius: BorderRadius.circular(12),
+      onTap: () => _tap(entry),
+      onLongPress: _working ? null : () => _toggle(entry),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: selected ? colors.secondaryContainer : null,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Column(
+          children: [
+            Stack(
+              children: [
+                FileThumbnail(widget.system, entry, size: 64),
+                if (selected)
+                  Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Icon(Icons.check_circle, color: colors.secondary)),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(entry.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 11)),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -135,6 +135,36 @@ List<FileEntry> parseEntries(String text) {
   return entries;
 }
 
+/// Android keeps a deleted photo as `.trashed-<expiry>-<name>` until it expires.
+({DateTime expires, String name})? parseTrashed(String fileName) {
+  final match = RegExp(r'^\.trashed-(\d+)-(.+)$').firstMatch(fileName);
+  if (match == null) return null;
+  return (
+    expires: DateTime.fromMillisecondsSinceEpoch(int.parse(match[1]!) * 1000),
+    name: match[2]!,
+  );
+}
+
+bool isImageName(String name) =>
+    RegExp(r'\.(jpe?g|png|gif|webp|heic|bmp)$', caseSensitive: false).hasMatch(name);
+
+bool isVideoName(String name) =>
+    RegExp(r'\.(mp4|mkv|mov|3gp|webm|avi)$', caseSensitive: false).hasMatch(name);
+
+/// Groups files that have identical contents. [hashes] is `md5sum` output.
+List<List<FileEntry>> groupDuplicates(List<FileEntry> files, String hashes) {
+  final byPath = {for (final file in files) file.path: file};
+  final groups = <String, List<FileEntry>>{};
+  for (final line in hashes.split('\n')) {
+    final match = RegExp(r'^([0-9a-f]{32})  (.+)$').firstMatch(line);
+    final file = match == null ? null : byPath[match[2]];
+    if (file != null) groups.putIfAbsent(match![1]!, () => []).add(file);
+  }
+  return groups.values.where((group) => group.length > 1).toList()
+    ..sort((a, b) =>
+        (b.first.size * (b.length - 1)).compareTo(a.first.size * (a.length - 1)));
+}
+
 class FileType {
   const FileType(this.label, [this.extension]);
 

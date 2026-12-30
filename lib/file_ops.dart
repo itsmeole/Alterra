@@ -49,6 +49,14 @@ String trashCommand(List<String> sources, {String trash = trashFolder}) =>
 
 String deleteCommand(List<String> sources) => 'rm -rf -- ${sources.map(shellQuote).join(' ')}';
 
+/// Gives trashed files their old name back, next to where they are now.
+String restoreCommand(List<String> paths) => '$_unique; ${[
+      for (final path in paths)
+        if (parseTrashed(path.substring(path.lastIndexOf('/') + 1)) case final trashed?)
+          't="\$(unique ${shellQuote(parentOf(path))} ${shellQuote(trashed.name)})"; '
+              'mv ${shellQuote(path)} "\$t" || exit 1'
+    ].join('; ')}';
+
 String renameCommand(String source, String name) {
   final target = shellQuote('${parentOf(source)}/$name');
   return 'if [ -e $target ]; then echo "Nama sudah dipakai"; exit 1; fi; '
