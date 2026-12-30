@@ -37,7 +37,13 @@ private val END = Regex("""__EXIT:\d+\r?\n$""")
 
 /** The app's own ADB client, talking to adbd on this phone, so no helper app is needed. */
 object AdbShell {
+    // The library holds one lock while it waits for adbd, sometimes forever. So the app keeps its
+    // own flag, never asks the library on a path the screen waits for, and replaces a stuck client.
     private var manager: Manager? = null
+    @Volatile private var linked = false
+    @Volatile private var checking = false
+    @Volatile var lastError = ""
+        private set
     private val linkLock = Any()
     @Volatile private var generation = 0
     @Volatile private var lastAttempt = 0L
@@ -51,7 +57,29 @@ object AdbShell {
 
     fun isPaired(context: Context) = preferences(context).getBoolean("adb_paired", false)
 
-    fun isConnected() = manager?.isConnected == true
+    fun isConnected() = linked
+
+    /** Forgets the client without waiting for it; closing a stuck one may never return. */
+    @Synchronized
+    private fun drop() {
+        val old = manager ?: return
+        manager = null
+        linked = false
+        generation++
+        thread(isDaemon = true) { runCatching { old.disconnect() } }
+    }
+
+    /** Notices in the background that the other side closed the link. */
+    private fun verify() {
+        if (checking) return
+        checking = true
+        thread(isDaemon = true) {
+            val seen = generation
+            val alive = runCatching { manager?.isConnected == true }.getOrDefault(false)
+            if (seen == generation) linked = alive
+            checking = false
+        }
+    }
 
     fun isSafeMode(context: Context) = preferences(context).getBoolean("safe", false)
 
@@ -60,23 +88,20 @@ object AdbShell {
         preferences(context).edit().putBoolean("safe", true).apply()
         synchronized(linkLock) {
             val adb = manager ?: return
-            if (!adb.isConnected) return
-            closePort(adb)
+            if (linked) closePort(adb)
         }
     }
 
     private fun closePort(adb: AbsAdbConnectionManager) {
         // "usb:" restarts adbd without the TCP port; the stream normally ends with an error.
         thread(isDaemon = true) { runCatching { adb.openStream("usb:").openInputStream().read() } }.join(3000)
-        runCatching { adb.disconnect() }
-        generation++
+        drop()
     }
 
     /** Back to wireless debugging only; the link is picked up again in the background. */
     fun stopWithoutWifi(context: Context): Boolean = synchronized(linkLock) {
-        val adb = manager(context)
-        check(adb.isConnected) { "ADB belum tersambung" }
-        closePort(adb)
+        check(linked) { "ADB belum tersambung" }
+        closePort(manager(context))
         lastAttempt = 0
         true
     }
@@ -88,7 +113,8 @@ object AdbShell {
 
     /** Reconnects in the background, at most once every 15 seconds. */
     fun reconnectLater(context: Context) {
-        if (!isPaired(context) || isConnected()) return
+        if (linked) return verify()
+        if (!isPaired(context)) return
         if (System.currentTimeMillis() - lastAttempt < 15_000) return
         lastAttempt = System.currentTimeMillis()
         thread { connect(context.applicationContext) }
@@ -97,21 +123,21 @@ object AdbShell {
     /** Tries the fixed port first (works without Wi-Fi), then wireless debugging. */
     fun connect(context: Context): Boolean = synchronized(linkLock) {
         if (isSafeMode(context)) return@synchronized false
+        if (linked) return@synchronized true
         val adb = manager(context)
-        if (!adb.isConnected) {
-            runCatching { adb.connect(PORT) }
-            if (!adb.isConnected) runCatching { adb.connectTls(context, 5000) }
-            if (adb.isConnected) generation++
-        }
-        adb.isConnected
+        var failure: Throwable? = null
+        runCatching { adb.connect(PORT) }
+        if (!adb.isConnected) runCatching { adb.connectTls(context, 5000) }.onFailure { failure = it }
+        linked = adb.isConnected
+        if (linked) generation++
+        lastError = if (linked) "" else failure?.let { it.message ?: it.javaClass.simpleName }
+            ?: "Debug nirkabel tidak ditemukan"
+        linked
     }
 
     /** Drops a dead link, unless another command has already replaced it. */
-    private fun reset(context: Context, seen: Int) = synchronized(linkLock) {
-        if (seen == generation) {
-            runCatching { manager(context).disconnect() }
-            generation++
-        }
+    private fun reset(seen: Int) = synchronized(linkLock) {
+        if (seen == generation) drop()
     }
 
     /** Pairs with the code shown in Developer options; that dialog must still be open. */
@@ -124,6 +150,8 @@ object AdbShell {
                 found.countDown()
             }
         }
+        // Start from a fresh client, in case an earlier attempt left one stuck.
+        synchronized(linkLock) { drop() }
         mdns.start()
         try {
             check(found.await(5, TimeUnit.SECONDS)) {
@@ -138,15 +166,14 @@ object AdbShell {
 
     /** Opens adbd on a fixed local port, so the link survives Wi-Fi being off until reboot. */
     fun keepWithoutWifi(context: Context): Boolean {
+        check(linked) { "ADB belum tersambung" }
         val adb = manager(context)
-        check(adb.isConnected) { "ADB belum tersambung" }
         // adbd restarts right after this, so the stream usually ends with an error.
-        runCatching { adb.openStream("tcpip:$PORT").openInputStream().read() }
-        runCatching { adb.disconnect() }
+        thread(isDaemon = true) { runCatching { adb.openStream("tcpip:$PORT").openInputStream().read() } }.join(3000)
+        drop()
         repeat(5) {
             Thread.sleep(1000)
-            runCatching { adb.connect(PORT) }
-            if (adb.isConnected) return true
+            if (connect(context)) return true
         }
         return false
     }
@@ -158,7 +185,7 @@ object AdbShell {
             val seen = generation
             attempt(context, command, timeoutSeconds)?.let { return it }
             // The link can die silently after sleep or a cable change while looking connected.
-            reset(context, seen)
+            reset(seen)
         }
         error("Sambungan ADB terputus, coba lagi")
     }

@@ -120,7 +120,7 @@ class FilesPageState extends State<FilesPage> {
   }
 
   Future<void> _scan(String title, String command,
-      {int timeoutSeconds = 240, String? browse, _Sort? sort}) async {
+      {int timeoutSeconds = 240, String? browse, _Sort? sort, bool local = false}) async {
     final job = ++_job;
     final started = DateTime.now();
     // A view that is still loading is not worth returning to.
@@ -144,7 +144,8 @@ class FilesPageState extends State<FilesPage> {
       _sort = sort ?? (browse != null ? _Sort.name : _Sort.size);
     });
     try {
-      final output = await widget.system.run(command, timeoutSeconds: timeoutSeconds);
+      final output = await widget.system
+          .run(command, timeoutSeconds: timeoutSeconds, local: local);
       if (!mounted || job != _job) return;
       final entries = parseEntries(output);
       final seconds = DateTime.now().difference(started).inMilliseconds / 1000;
@@ -170,6 +171,8 @@ class FilesPageState extends State<FilesPage> {
         "'$_statFormat' {} + 2>/dev/null | head -n 1500",
         timeoutSeconds: 30,
         browse: path,
+        // Only Android/data and obb are closed to the app itself.
+        local: path != '$_root/Android' && !path.startsWith('$_root/Android/'),
       );
 
   void _up() {
@@ -669,6 +672,7 @@ class FilesPageState extends State<FilesPage> {
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.system.access.checked) return const Center(child: CircularProgressIndicator());
     if (!widget.system.access.canBrowse) {
       return Center(
         child: Padding(
@@ -728,10 +732,11 @@ class FilesPageState extends State<FilesPage> {
         if (_working) const LinearProgressIndicator(),
         if (_loading) ...[
           const LinearProgressIndicator(),
-          const Padding(
-            padding: EdgeInsets.all(12),
-            child: Text('Memindai... pemindaian besar bisa makan waktu beberapa menit. '
-                'Biarkan aplikasi tetap terbuka.'),
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(_browsing != null
+                ? 'Memuat folder…'
+                : 'Memindai… bisa makan waktu beberapa menit. Biarkan aplikasi tetap terbuka.'),
           ),
         ] else if (_error != null)
           Padding(

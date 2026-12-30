@@ -35,7 +35,7 @@ class PrivilegedShell(private val context: Context) {
             "shizuku" -> runCatching { Shizuku.getUid() }.getOrDefault(2000)
             else -> -1
         }
-        return mapOf("mode" to mode, "uid" to uid, "shizukuRunning" to shizukuRunning(), "paired" to AdbShell.isPaired(context), "allFiles" to hasAllFiles())
+        return mapOf("mode" to mode, "uid" to uid, "shizukuRunning" to shizukuRunning(), "paired" to AdbShell.isPaired(context), "allFiles" to hasAllFiles(), "error" to AdbShell.lastError)
     }
 
     fun hasAllFiles() = Build.VERSION.SDK_INT >= 30 && Environment.isExternalStorageManager()
@@ -43,7 +43,12 @@ class PrivilegedShell(private val context: Context) {
     /** File commands as the app itself, for people who only granted storage access. */
     fun execLocal(command: String, timeoutSeconds: Int): String {
         check(hasAllFiles()) { "Izin akses semua berkas belum diberikan" }
-        return collect(ProcessBuilder("sh", "-c", command).redirectErrorStream(true).start(), timeoutSeconds)
+        // The app starts in "/", which it may not read; `find` then fails on returning to it.
+        val process = ProcessBuilder("sh", "-c", command)
+            .directory(Environment.getExternalStorageDirectory())
+            .redirectErrorStream(true)
+            .start()
+        return collect(process, timeoutSeconds)
     }
 
     fun requestShizuku() {

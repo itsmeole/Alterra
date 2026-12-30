@@ -30,13 +30,15 @@ class BootReceiver {
 }
 
 class Access {
-  const Access({this.mode = 'none', this.uid = -1, this.shizukuRunning = false, this.paired = false, this.allFiles = false});
+  const Access({this.mode = 'none', this.uid = -1, this.shizukuRunning = false, this.paired = false, this.allFiles = false, this.error = '', this.checked = false});
 
   final String mode; // none, adb, shizuku, root
   final int uid;
   final bool shizukuRunning;
   final bool paired;
   final bool allFiles;
+  final String error; // why the last ADB connection attempt failed
+  final bool checked; // false until the phone has answered once
 
   /// Files can be browsed with elevated access or with the storage permission alone.
   bool get canBrowse => privileged || allFiles;
@@ -74,8 +76,12 @@ class SystemService extends ChangeNotifier {
       shizukuRunning: map['shizukuRunning'] as bool,
       paired: map['paired'] as bool,
       allFiles: map['allFiles'] as bool,
+      error: map['error'] as String,
+      checked: true,
     );
-    final changed = next.mode != access.mode ||
+    final changed = !access.checked ||
+        next.error != access.error ||
+        next.mode != access.mode ||
         next.uid != access.uid ||
         next.shizukuRunning != access.shizukuRunning ||
         next.paired != access.paired ||
@@ -132,9 +138,10 @@ class SystemService extends ChangeNotifier {
     return granted;
   }
 
-  Future<String> run(String command, {int timeoutSeconds = 20}) async {
+  /// [local] runs as the app itself when it may, so plain file work never waits for ADB.
+  Future<String> run(String command, {int timeoutSeconds = 20, bool local = false}) async {
     final raw = (await _channel
-        .invokeMethod<String>(!access.privileged && access.allFiles ? 'execLocal' : 'exec',
+        .invokeMethod<String>((local || !access.privileged) && access.allFiles ? 'execLocal' : 'exec',
             {'command': command, 'timeout': timeoutSeconds}))!;
     final split = raw.indexOf('\n');
     final code = int.tryParse(raw.substring(0, split));

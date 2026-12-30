@@ -12,7 +12,8 @@ import io.flutter.plugin.common.MethodChannel
 import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
-    private val executor = Executors.newFixedThreadPool(3)
+    // Unbounded, so one slow command can never hold up status checks or the file list.
+    private val executor = Executors.newCachedThreadPool()
     private lateinit var shell: PrivilegedShell
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {

@@ -219,6 +219,13 @@ class _SettingsPageState extends State<SettingsPage> {
             child: Text(_connecting ? 'Menyambungkan…' : 'Sambungkan'),
           ),
         ),
+        if (_connecting) const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator()),
+        if (!_connecting && access.paired && access.error.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text('Belum tersambung: ${access.error}',
+                style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
       ] else
         ListTile(
           leading: const Icon(Icons.check_circle, color: Colors.green),
